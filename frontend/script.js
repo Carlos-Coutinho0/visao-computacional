@@ -20,9 +20,22 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
 
+const EXAMPLE_URL = "exemplos/exemplo_rm.jpg";
+
 const els = {
   status: $("api-status"),
+  upload: $("upload"),
   dropzone: $("dropzone"),
+  btnExample: $("btn-example"),
+  progressNote: $("progress-note"),
+  summary: $("summary"),
+  summaryTitle: $("summary-title"),
+  summarySub: $("summary-sub"),
+  summaryGrid: $("summary-grid"),
+  lightbox: $("lightbox"),
+  lightboxTitle: $("lightbox-title"),
+  lightboxFrame: $("lightbox-frame"),
+  lightboxClose: $("lightbox-close"),
   input: $("file-input"),
   preview: $("preview"),
   previewImg: $("preview-img"),
@@ -178,7 +191,7 @@ function showPreview(file) {
   els.infoSize.textContent = formatBytes(file.size);
   els.infoDims.textContent = "—";
 
-  els.dropzone.hidden = true;
+  els.upload.hidden = true;
   els.preview.hidden = false;
 
   if (NATIVE_EXT.includes(extOf(file.name))) {
@@ -266,13 +279,30 @@ function reset() {
   els.input.value = "";
   els.preview.hidden = true;
   els.result.hidden = true;
-  els.dropzone.hidden = false;
+  els.upload.hidden = false;
   hideError();
+}
+
+/* ---------- Imagem de exemplo ---------- */
+async function loadExample() {
+  hideError();
+  els.btnExample.disabled = true;
+  try {
+    const res = await fetch(EXAMPLE_URL);
+    if (!res.ok) throw new Error();
+    const blob = await res.blob();
+    handleFile(new File([blob], "exemplo_rm.jpg", { type: blob.type || "image/jpeg" }));
+  } catch {
+    showError("Não foi possível carregar a imagem de exemplo.");
+  } finally {
+    els.btnExample.disabled = false;
+  }
 }
 
 function clearResult() {
   lastResult = null;
   els.viewGrid.replaceChildren();
+  els.summaryGrid.replaceChildren();
   els.sliderMethod.replaceChildren();
   els.metricsBody.replaceChildren();
   els.sliderOriginal.removeAttribute("src");
@@ -306,9 +336,8 @@ function setLoading(on) {
   els.btnChange.disabled = on;
   els.btnRef.disabled = on;
   els.btnProcess.classList.toggle("loading", on);
-  els.btnProcess.querySelector(".btn-label").textContent = on
-    ? "Processando… (pode levar alguns segundos)"
-    : "Processar imagem";
+  els.btnProcess.querySelector(".btn-label").textContent = on ? "Processando…" : "Processar imagem";
+  els.progressNote.hidden = !on;
 }
 
 /* ---------- Resultado ---------- */
@@ -316,6 +345,7 @@ function showResult(data) {
   clearResult();
   lastResult = data;
 
+  renderSummary(data.methods);
   for (const method of data.methods) {
     els.viewGrid.append(buildCard(method, data.width, data.height));
   }
@@ -332,8 +362,62 @@ function showResult(data) {
 
   els.preview.hidden = true;
   els.result.hidden = false;
+  els.result.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/* ---------- Resumo entre métodos ---------- */
+
+// Classes encontradas numa versão, como texto ordenado ("Glioma|Meningioma"),
+// para comparar com a original sem depender da ordem das caixas.
+function classSignature(method) {
+  return method.detections.map((d) => d.class_name ?? d.yolo_class).sort().join("|");
+}
+
+function renderSummary(methods) {
+  const original = methods.find((m) => m.key === "original");
+  const reference = classSignature(original);
+  const restored = methods.filter((m) => m.key !== "original");
+  const changed = restored.filter((m) => classSignature(m) !== reference);
+
+  els.summary.dataset.state = changed.length ? "changed" : "same";
+  if (changed.length === 0) {
+    els.summaryTitle.textContent = "Todas as versões concordam com a original";
+    els.summarySub.textContent = "As restaurações não mudaram as classes encontradas pelo detector.";
+  } else {
+    const names = changed.map((m) => m.label).join(", ");
+    els.summaryTitle.textContent = `O resultado mudou em ${changed.length} de ${restored.length} restaurações`;
+    els.summarySub.textContent = `Classes diferentes da original em: ${names}. Compare as imagens abaixo.`;
+  }
+
+  for (const m of methods) {
+    const isOriginal = m.key === "original";
+    const isChanged = !isOriginal && classSignature(m) !== reference;
+    const item = el("div", `summary-item${isChanged ? " changed" : ""}`);
+
+    const head = el("div", "summary-method");
+    head.append(el("span", null, m.label));
+    head.append(isOriginal
+      ? el("span", "badge badge-ref", "referência")
+      : el("span", `badge ${isChanged ? "badge-changed" : "badge-same"}`, isChanged ? "mudou" : "igual"));
+    item.append(head);
+
+    const pills = el("div", "pills");
+    if (m.detections.length === 0) {
+      pills.append(el("span", "pill pill-empty", "Nenhuma detecção"));
+    }
+    for (const d of m.detections) {
+      const cls = classInfo(d.class_name ?? d.yolo_class);
+      const score = d.cnn_score ?? d.yolo_score;
+      const pill = el("span", "pill", `${cls.label} ${pct(score)}`);
+      pill.style.setProperty("--pill", cls.color);
+      pills.append(pill);
+    }
+    item.append(pills);
+    els.summaryGrid.append(item);
+  }
+}
+
+/* ---------- Cartões da grade ---------- */
 function buildCard(method, width, height) {
   const card = el("figure", "method-card");
 
@@ -346,7 +430,17 @@ function buildCard(method, width, height) {
   const img = el("img");
   img.src = method.image;
   img.alt = describeImage(method);
-  frame.append(img, buildOverlay(method.detections, width, height));
+
+  const zoom = el("button", "zoom-btn");
+  zoom.type = "button";
+  zoom.setAttribute("aria-label", `Ampliar imagem ${method.label}`);
+  zoom.addEventListener("click", () => openLightbox(method, width, height));
+
+  const hint = el("span", "zoom-hint");
+  hint.setAttribute("aria-hidden", "true");
+  hint.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  frame.append(img, buildOverlay(method.detections, width, height), zoom, hint);
   card.append(frame);
 
   card.append(buildDetectionList(method.detections));
@@ -374,40 +468,91 @@ function buildOverlay(detections, width, height) {
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   svg.setAttribute("aria-hidden", "true");
 
-  const stroke = Math.max(2, Math.max(width, height) / 220);
-  const fontSize = Math.max(12, Math.max(width, height) / 28);
+  const size = Math.max(width, height);
+  const stroke = Math.max(2, size / 200);
+  const fontSize = Math.max(11, size / 34);
+  const padX = fontSize * 0.45;
+  const tagH = fontSize * 1.5;
+  const placed = []; // etiquetas já posicionadas, para evitar sobreposição
 
-  for (const d of detections) {
+  const overlaps = (a) =>
+    placed.some((b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y);
+
+  // Caixas maiores primeiro: as etiquetas pequenas se ajustam em volta delas.
+  const ordered = [...detections].sort(
+    (a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1])
+  );
+
+  for (const d of ordered) {
     const [x1, y1, x2, y2] = d.box;
     const { color, label } = classInfo(d.class_name ?? d.yolo_class);
     const score = d.cnn_score ?? d.yolo_score;
+    const text = `${label} ${pct(score)}`;
 
     const rect = document.createElementNS(SVG_NS, "rect");
     rect.setAttribute("x", x1);
     rect.setAttribute("y", y1);
     rect.setAttribute("width", x2 - x1);
     rect.setAttribute("height", y2 - y1);
-    rect.setAttribute("fill", "none");
+    rect.setAttribute("rx", stroke * 1.5);
+    rect.setAttribute("fill", color);
+    rect.setAttribute("fill-opacity", "0.08");
     rect.setAttribute("stroke", color);
     rect.setAttribute("stroke-width", stroke);
+    svg.append(rect);
 
-    // Rótulo acima da caixa ou, se não couber, dentro dela.
-    const text = document.createElementNS(SVG_NS, "text");
-    const above = y1 - fontSize * 0.3 > fontSize;
-    text.setAttribute("x", x1 + stroke);
-    text.setAttribute("y", above ? y1 - fontSize * 0.3 : y1 + fontSize + stroke);
-    text.setAttribute("font-size", fontSize);
-    text.setAttribute("fill", color);
-    text.setAttribute("stroke", "#000");
-    text.setAttribute("stroke-width", fontSize / 6);
-    text.setAttribute("paint-order", "stroke");
-    text.setAttribute("class", "box-label");
-    text.textContent = `${label} ${pct(score)}`;
+    // Largura aproximada do texto (fonte sem serifa, negrito).
+    const w = text.length * fontSize * 0.6 + padX * 2;
+    const clampX = (x) => Math.min(Math.max(0, x), width - w);
+    // Posições candidatas: acima da caixa, abaixo dela, dentro no topo.
+    const candidates = [
+      { x: clampX(x1 - stroke / 2), y: y1 - tagH - stroke / 2 },
+      { x: clampX(x1 - stroke / 2), y: y2 + stroke / 2 },
+      { x: clampX(x1 + stroke), y: y1 + stroke },
+    ].filter((c) => c.y >= 0 && c.y + tagH <= height);
+    const spot = candidates.find((c) => !overlaps({ ...c, w, h: tagH }))
+      ?? candidates[0] ?? { x: clampX(x1), y: Math.max(0, y1) };
+    placed.push({ ...spot, w, h: tagH });
 
-    svg.append(rect, text);
+    const tag = document.createElementNS(SVG_NS, "rect");
+    tag.setAttribute("x", spot.x);
+    tag.setAttribute("y", spot.y);
+    tag.setAttribute("width", w);
+    tag.setAttribute("height", tagH);
+    tag.setAttribute("rx", tagH / 3.5);
+    tag.setAttribute("fill", color);
+
+    const t = document.createElementNS(SVG_NS, "text");
+    t.setAttribute("x", spot.x + padX);
+    t.setAttribute("y", spot.y + tagH / 2);
+    t.setAttribute("dominant-baseline", "central");
+    t.setAttribute("font-size", fontSize);
+    t.setAttribute("fill", "#0b0f19");
+    t.setAttribute("class", "box-label");
+    t.textContent = text;
+
+    svg.append(tag, t);
   }
   return svg;
 }
+
+/* ---------- Imagem ampliada ---------- */
+function openLightbox(method, width, height) {
+  els.lightboxTitle.textContent = method.label;
+  const img = el("img");
+  img.src = method.image;
+  img.alt = describeImage(method);
+  els.lightboxFrame.replaceChildren(img, buildOverlay(method.detections, width, height));
+  // As caixas seguem o mesmo interruptor da grade.
+  els.lightbox.classList.toggle("hide-boxes", !els.toggleBoxes.checked);
+  els.lightbox.showModal();
+}
+
+els.lightboxClose.addEventListener("click", () => els.lightbox.close());
+// Clique fora do conteúdo (no fundo escurecido) fecha.
+els.lightbox.addEventListener("click", (e) => {
+  if (e.target === els.lightbox) els.lightbox.close();
+});
 
 function buildDetectionList(detections) {
   if (detections.length === 0) {
@@ -421,7 +566,7 @@ function buildDetectionList(detections) {
     dot.style.background = cls.color;
     item.append(dot);
     item.append(el("strong", null, cls.label));
-    if (d.cnn_score !== null) item.append(` ${pct(d.cnn_score)}`);
+    if (d.cnn_score !== null) item.append(el("span", "det-score", pct(d.cnn_score)));
     const yolo = classInfo(d.yolo_class);
     item.append(el("span", "detections-yolo", `YOLO: ${yolo.label} ${pct(d.yolo_score)}`));
     list.append(item);
@@ -567,6 +712,7 @@ els.refInput.addEventListener("change", () => handleReference(els.refInput.files
 els.btnRefRemove.addEventListener("click", clearReference);
 
 els.btnProcess.addEventListener("click", processImage);
+els.btnExample.addEventListener("click", loadExample);
 els.btnNew.addEventListener("click", reset);
 
 ["dragenter", "dragover"].forEach((evt) =>

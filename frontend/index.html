@@ -3,42 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Realce de Ressonância</title>
+  <title>Visão RM · Restauração e detecção</title>
   <meta name="description" content="Envie uma imagem de ressonância magnética e compare restaurações (NLM, BM3D e difusão) com detecção de tumor em cada versão.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%231f6feb' stroke-width='2'/%3E%3Cpath d='M7 12h2.5l1.5-3.5 2 7 1.5-3.5H17' fill='none' stroke='%231f6feb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%236366f1'/%3E%3Cpath d='M6 12h2.5l1.5-3.5 2 7 1.5-3.5H18' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
-        <path d="M7 12h2.5l1.5-3.5 2 7 1.5-3.5H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>Realce de Ressonância</span>
-    </div>
-    <span id="api-status" class="status" data-state="checking" role="status">Verificando servidor…</span>
+    <a class="brand" href="./">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 12h2.5l1.5-3.5 2 7 1.5-3.5H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span>Visão RM</span>
+    </a>
+    <nav class="topnav">
+      <a href="#como-funciona">Como funciona</a>
+      <span id="api-status" class="status" data-state="checking" role="status">Verificando servidor…</span>
+    </nav>
   </header>
 
-  <main class="container">
-    <section class="intro">
-      <h1>Restauração e detecção em ressonância magnética</h1>
-      <p>Envie um corte 2D de RM. O servidor aplica três restaurações (NLM, BM3D e uma rede de difusão)
-        e roda o mesmo detector de tumor na original e em cada versão, para comparar os resultados.</p>
-    </section>
+  <section class="hero">
+    <div class="hero-inner">
+      <span class="eyebrow">Projeto de Visão Computacional</span>
+      <h1>Restauração e detecção de tumores em <span class="grad-text">ressonância magnética</span></h1>
+      <p class="hero-sub">Envie um corte 2D de RM. Comparamos três restaurações (NLM, BM3D e uma rede de difusão)
+        e rodamos o mesmo detector na original e em cada versão. Assim dá para ver o efeito da restauração na detecção.</p>
+      <ul class="chips" aria-label="Modelos usados">
+        <li>Difusão condicional</li>
+        <li>YOLOv8</li>
+        <li>EfficientNet-B0</li>
+        <li>NLM · BM3D</li>
+      </ul>
+    </div>
+  </section>
 
-    <section class="card">
+  <main class="container">
+    <section class="card main-card">
       <!-- Área de upload (estado inicial) -->
-      <label id="dropzone" class="dropzone" for="file-input" tabindex="0" role="button"
-             aria-label="Selecionar imagem: arraste o arquivo aqui ou pressione Enter para procurar no computador">
-        <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.dcm,.dicom,image/png,image/jpeg,image/bmp,image/tiff,application/dicom" hidden>
-        <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span class="dropzone-title">Arraste a imagem aqui</span>
-        <span class="dropzone-sub">ou <span class="link">procure no computador</span></span>
-        <span class="dropzone-hint">PNG, JPEG, BMP, TIFF ou DICOM · até 20 MB</span>
-      </label>
+      <div id="upload" class="upload">
+        <label id="dropzone" class="dropzone" for="file-input" tabindex="0" role="button"
+               aria-label="Selecionar imagem: arraste o arquivo aqui ou pressione Enter para procurar no computador">
+          <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.dcm,.dicom,image/png,image/jpeg,image/bmp,image/tiff,application/dicom" hidden>
+          <span class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="dropzone-title">Arraste a imagem aqui</span>
+          <span class="dropzone-sub">ou <span class="link">procure no computador</span></span>
+          <span class="dropzone-hint">PNG, JPEG, BMP, TIFF ou DICOM · até 20 MB</span>
+        </label>
+        <div class="example-row">
+          <span>Não tem uma RM à mão?</span>
+          <button id="btn-example" type="button" class="btn btn-ghost btn-small">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm0 11 4.5-4.5 3.5 3.5 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Testar com imagem de exemplo
+          </button>
+        </div>
+      </div>
 
       <!-- Prévia (após escolher o arquivo) -->
       <div id="preview" class="preview" hidden>
@@ -47,6 +70,7 @@
           <div id="preview-fallback" class="preview-fallback" hidden></div>
         </figure>
         <div class="preview-info">
+          <h2 class="panel-title">Imagem selecionada</h2>
           <dl>
             <dt>Arquivo</dt><dd id="info-name">—</dd>
             <dt>Tamanho</dt><dd id="info-size">—</dd>
@@ -65,17 +89,27 @@
           </div>
 
           <div class="actions">
-            <button id="btn-process"type="button" class="btn btn-primary">
+            <button id="btn-process" type="button" class="btn btn-primary btn-large">
               <span class="spinner" aria-hidden="true"></span>
               <span class="btn-label">Processar imagem</span>
             </button>
             <button id="btn-change" type="button" class="btn btn-secondary">Trocar imagem</button>
           </div>
+          <p id="progress-note" class="progress-note" hidden>Restaurando e detectando em 4 versões. Leva de 10 a 30 s na CPU.</p>
         </div>
       </div>
 
       <!-- Resultado -->
       <div id="result" class="result" hidden aria-live="polite">
+        <!-- Resumo entre métodos (preenchido pelo script) -->
+        <section id="summary" class="summary" aria-labelledby="summary-title">
+          <div class="summary-head">
+            <h2 id="summary-title" class="summary-title"></h2>
+            <p id="summary-sub" class="summary-sub"></p>
+          </div>
+          <div id="summary-grid" class="summary-grid"></div>
+        </section>
+
         <div class="result-toolbar">
           <div class="view-toggle" role="tablist" aria-label="Modo de comparação">
             <button id="tab-grid" type="button" role="tab" class="tab" aria-selected="true">Grade</button>
@@ -83,6 +117,7 @@
           </div>
           <label class="switch">
             <input id="toggle-boxes" type="checkbox" checked>
+            <span class="switch-track" aria-hidden="true"></span>
             Mostrar detecções
           </label>
         </div>
@@ -99,7 +134,7 @@
           <div id="slider-frame" class="slider-frame">
             <img id="slider-other" alt="">
             <img id="slider-original" class="slider-top" alt="Imagem original">
-            <div id="slider-line" class="slider-line" aria-hidden="true"></div>
+            <div id="slider-line" class="slider-line" aria-hidden="true"><span class="slider-knob"></span></div>
             <span class="slider-tag slider-tag-left">Original</span>
             <span id="slider-tag-right" class="slider-tag slider-tag-right"></span>
           </div>
@@ -122,22 +157,72 @@
         </div>
 
         <p class="result-disclaimer">
-          Demonstração acadêmica, não é diagnóstico. A difusão foi treinada com ruído sintético e pode
+          <strong>Demonstração acadêmica, não é diagnóstico.</strong> A difusão foi treinada com ruído sintético e pode
           criar detalhes que não estavam na imagem; os filtros podem apagar detalhes junto com o ruído.
           Mudanças nas caixas ou classes entre as versões são uma análise exploratória.
         </p>
 
         <div class="result-footer">
           <span id="result-meta" class="result-meta"></span>
-          <div class="result-actions">
-            <button id="btn-new" type="button" class="btn btn-secondary btn-inline">Nova imagem</button>
-          </div>
+          <button id="btn-new" type="button" class="btn btn-primary btn-inline">Processar outra imagem</button>
         </div>
       </div>
 
       <p id="error" class="error" role="alert" hidden></p>
     </section>
+
+    <!-- Como funciona -->
+    <section id="como-funciona" class="how" aria-labelledby="how-title">
+      <h2 id="how-title" class="section-title">Como funciona</h2>
+      <p class="section-sub">A mesma imagem passa por quatro caminhos. Em cada um, o detector e o classificador são idênticos,
+        então qualquer diferença no resultado vem da restauração.</p>
+      <ol class="steps">
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="step-num">1</span>
+          <h3>Envio</h3>
+          <p>Um corte 2D de RM em PNG, JPEG, TIFF ou DICOM. O DICOM é convertido com a janela de visualização do próprio exame.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </span>
+          <span class="step-num">2</span>
+          <h3>Restauração</h3>
+          <p><strong>NLM</strong> e <strong>BM3D</strong> são filtros clássicos de ruído. A <strong>difusão</strong> é uma U-Net treinada para remover ruído em 16 passos (DDIM).</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="8" y="8" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </span>
+          <span class="step-num">3</span>
+          <h3>Detecção</h3>
+          <p>O <strong>YOLOv8</strong> localiza as regiões suspeitas na original e em cada versão restaurada.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m15 17 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="step-num">4</span>
+          <h3>Classificação</h3>
+          <p>A <strong>EfficientNet-B0</strong> classifica cada região como glioma, meningioma, hipófise ou sem tumor.</p>
+        </li>
+      </ol>
+    </section>
   </main>
+
+  <!-- Imagem ampliada -->
+  <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-title">
+    <div class="lightbox-head">
+      <h2 id="lightbox-title" class="lightbox-title"></h2>
+      <button id="lightbox-close" type="button" class="icon-btn" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div id="lightbox-frame" class="lightbox-frame"></div>
+  </dialog>
 
   <footer class="footer">
     <p class="footer-authors">
