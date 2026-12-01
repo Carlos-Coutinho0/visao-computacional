@@ -15,6 +15,7 @@ const els = {
   btnChange: document.getElementById("btn-change"),
   btnEnhance: document.getElementById("btn-enhance"),
   btnNew: document.getElementById("btn-new"),
+  btnDownload: document.getElementById("btn-download"),
   result: document.getElementById("result"),
   resultOriginal: document.getElementById("result-original"),
   resultOriginalFallback: document.getElementById("result-original-fallback"),
@@ -223,6 +224,20 @@ els.btnChange.addEventListener("click", () => {
 els.btnEnhance.addEventListener("click", enhance);
 
 els.btnNew.addEventListener("click", reset);
+
+els.btnDownload.addEventListener("click", download);
+
+/* ---------- Download ---------- */
+function download() {
+  if (!enhancedUrl || !selectedFile) return;
+  const baseName = selectedFile.name.replace(/\.[^.]+$/, "");
+  const link = document.createElement("a");
+  link.href = enhancedUrl;
+  link.download = `${baseName}_melhorada.png`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
 
 ["dragenter", "dragover"].forEach((evt) =>
   els.dropzone.addEventListener(evt, (e) => {
