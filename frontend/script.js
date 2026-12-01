@@ -160,6 +160,7 @@ async function enhance() {
       showError("O servidor demorou demais para responder. Tente novamente.");
     } else if (err instanceof TypeError) {
       showError("Não foi possível conectar ao servidor. Verifique se ele está rodando.");
+      checkApi();
     } else {
       showError(err.message);
     }
@@ -180,6 +181,7 @@ async function readErrorMessage(res) {
 }
 
 function setLoading(on) {
+  els.preview.setAttribute("aria-busy", String(on));
   els.btnEnhance.disabled = on;
   els.btnChange.disabled = on;
   els.btnEnhance.classList.toggle("loading", on);
@@ -215,6 +217,14 @@ function hideError() {
 
 /* ---------- Eventos ---------- */
 els.input.addEventListener("change", () => handleFile(els.input.files[0]));
+
+// Acessibilidade: abrir o seletor de arquivos pelo teclado.
+els.dropzone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    els.input.click();
+  }
+});
 
 els.btnChange.addEventListener("click", () => {
   reset();

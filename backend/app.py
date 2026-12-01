@@ -5,6 +5,7 @@ Executar (na raiz do projeto):
 """
 
 import io
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,7 +19,11 @@ from backend import model
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
-ALLOWED_TYPES = {"image/png", "image/jpeg", "image/bmp", "image/tiff"}
+# Formatos aceitos, conforme detectados pelo Pillow a partir do conteúdo do
+# arquivo (mais confiável que o content-type enviado pelo navegador).
+ALLOWED_FORMATS = {"PNG", "JPEG", "BMP", "TIFF"}
+
+logger = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
@@ -37,13 +42,6 @@ def health():
 
 @app.post("/api/enhance")
 async def enhance(file: UploadFile = File(...)):
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail=f"Tipo de arquivo não suportado: {file.content_type}. "
-            "Use PNG, JPEG, BMP ou TIFF.",
-        )
-
     data = await file.read()
     if len(data) == 0:
         raise HTTPException(status_code=400, detail="Arquivo vazio.")
@@ -53,13 +51,26 @@ async def enhance(file: UploadFile = File(...)):
     try:
         image = Image.open(io.BytesIO(data))
         image.load()
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(status_code=400, detail="Não foi possível ler a imagem.")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(
+            status_code=400,
+            detail="Não foi possível ler a imagem. Verifique se o arquivo não está corrompido.",
+        ) from None
+
+    if image.format not in ALLOWED_FORMATS:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Formato não suportado ({image.format}). Use PNG, JPEG, BMP ou TIFF.",
+        )
 
     try:
         result = model.enhance(image)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Erro ao processar a imagem: {exc}")
+    except Exception:
+        logger.exception("Falha ao processar %s", file.filename)
+        raise HTTPException(
+            status_code=500,
+            detail="Erro interno ao processar a imagem. Tente novamente.",
+        ) from None
 
     buffer = io.BytesIO()
     result.save(buffer, format="PNG")

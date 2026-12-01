@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Realce de Ressonância</title>
+  <meta name="description" content="Envie uma imagem de ressonância magnética e compare a original com a versão melhorada por uma rede neural.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%231f6feb' stroke-width='2'/%3E%3Cpath d='M7 12h2.5l1.5-3.5 2 7 1.5-3.5H17' fill='none' stroke='%231f6feb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,7 +17,7 @@
       </svg>
       <span>Realce de Ressonância</span>
     </div>
-    <span id="api-status" class="status" data-state="checking">Verificando servidor…</span>
+    <span id="api-status" class="status" data-state="checking" role="status">Verificando servidor…</span>
   </header>
 
   <main class="container">
@@ -26,7 +28,8 @@
 
     <section class="card">
       <!-- Área de upload (estado inicial) -->
-      <label id="dropzone" class="dropzone" for="file-input">
+      <label id="dropzone" class="dropzone" for="file-input" tabindex="0" role="button"
+             aria-label="Selecionar imagem: arraste o arquivo aqui ou pressione Enter para procurar no computador">
         <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,image/png,image/jpeg,image/bmp,image/tiff" hidden>
         <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -61,7 +64,7 @@
       </div>
 
       <!-- Resultado lado a lado -->
-      <div id="result" class="result" hidden>
+      <div id="result" class="result" hidden aria-live="polite">
         <div class="compare">
           <figure class="compare-item">
             <figcaption>Original</figcaption>
@@ -96,6 +99,20 @@
       <p id="error" class="error" role="alert" hidden></p>
     </section>
   </main>
+
+  <footer class="footer">
+    <p class="footer-authors">
+      <strong>Autores:</strong>
+      Augusto Soares Brandão Galvão de Carvalho ·
+      Carlos Eduardo Lima Coutinho ·
+      Evelly Victory Vieira Pinto ·
+      Francisco Loenel Ferreira dos Santos
+    </p>
+    <p>
+      Projeto acadêmico de Visão Computacional. As imagens enviadas não são armazenadas no servidor.
+      Os resultados não substituem a avaliação de um profissional de saúde.
+    </p>
+  </footer>
 
   <script src="script.js"></script>
 </body>
