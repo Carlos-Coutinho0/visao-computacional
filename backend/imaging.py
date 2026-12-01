@@ -1,5 +1,6 @@
 """Leitura de imagens (incluindo DICOM) e cálculo de métricas de qualidade."""
 
+import base64
 import io
 
 import numpy as np
@@ -104,6 +105,11 @@ def to_png_bytes(image: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
+def to_data_url(image: Image.Image) -> str:
+    """PNG embutido em texto, para enviar várias imagens numa única resposta JSON."""
+    return "data:image/png;base64," + base64.b64encode(to_png_bytes(image)).decode("ascii")
+
+
 def _gray_array(image: Image.Image, size: tuple[int, int] | None = None) -> np.ndarray:
     gray = to_display(image).convert("L")
     if size and gray.size != size:
@@ -111,17 +117,15 @@ def _gray_array(image: Image.Image, size: tuple[int, int] | None = None) -> np.n
     return np.asarray(gray, dtype=np.float64)
 
 
-def compute_metrics(
-    original: Image.Image, enhanced: Image.Image, reference: Image.Image
-) -> dict:
-    """PSNR e SSIM da original e da melhorada em relação à referência.
+def compute_metrics(images: dict[str, Image.Image], reference: Image.Image) -> dict:
+    """PSNR e SSIM de cada imagem em relação à referência.
 
     As imagens são comparadas em tons de cinza (0–255). Se o tamanho for
     diferente do da referência, são redimensionadas para ele.
     """
     ref = _gray_array(reference)
     size = (ref.shape[1], ref.shape[0])
-    resized = original.size != size or enhanced.size != size
+    resized = any(image.size != size for image in images.values())
 
     if min(ref.shape) < 7:
         raise ImageReadError("A imagem de referência é pequena demais (mínimo 7×7 px).")
@@ -137,7 +141,6 @@ def compute_metrics(
         }
 
     return {
-        "original": score(original),
-        "enhanced": score(enhanced),
+        "values": {key: score(image) for key, image in images.items()},
         "resized": resized,
     }

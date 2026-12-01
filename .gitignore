@@ -9,10 +9,6 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Pesos da rede (arquivos grandes)
-backend/weights/*
-!backend/weights/.gitkeep
-
 # Imagens temporárias / uploads
 uploads/
 outputs/

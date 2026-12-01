@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Realce de Ressonância</title>
-  <meta name="description" content="Envie uma imagem de ressonância magnética e compare a original com a versão melhorada por uma rede neural.">
+  <meta name="description" content="Envie uma imagem de ressonância magnética e compare restaurações (NLM, BM3D e difusão) com detecção de tumor em cada versão.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%231f6feb' stroke-width='2'/%3E%3Cpath d='M7 12h2.5l1.5-3.5 2 7 1.5-3.5H17' fill='none' stroke='%231f6feb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -22,8 +22,9 @@
 
   <main class="container">
     <section class="intro">
-      <h1>Melhore imagens de ressonância magnética</h1>
-      <p>Envie uma imagem do seu computador. A rede processa a imagem e mostra o resultado ao lado da original.</p>
+      <h1>Restauração e detecção em ressonância magnética</h1>
+      <p>Envie um corte 2D de RM. O servidor aplica três restaurações (NLM, BM3D e uma rede de difusão)
+        e roda o mesmo detector de tumor na original e em cada versão, para comparar os resultados.</p>
     </section>
 
     <section class="card">
@@ -64,9 +65,9 @@
           </div>
 
           <div class="actions">
-            <button id="btn-enhance" type="button" class="btn btn-primary">
+            <button id="btn-process"type="button" class="btn btn-primary">
               <span class="spinner" aria-hidden="true"></span>
-              <span class="btn-label">Melhorar imagem</span>
+              <span class="btn-label">Processar imagem</span>
             </button>
             <button id="btn-change" type="button" class="btn btn-secondary">Trocar imagem</button>
           </div>
@@ -75,38 +76,35 @@
 
       <!-- Resultado -->
       <div id="result" class="result" hidden aria-live="polite">
-        <div class="view-toggle" role="tablist" aria-label="Modo de comparação">
-          <button id="tab-side" type="button" role="tab" class="tab" aria-selected="true">Lado a lado</button>
-          <button id="tab-slider" type="button" role="tab" class="tab" aria-selected="false">Slider</button>
+        <div class="result-toolbar">
+          <div class="view-toggle" role="tablist" aria-label="Modo de comparação">
+            <button id="tab-grid" type="button" role="tab" class="tab" aria-selected="true">Grade</button>
+            <button id="tab-slider" type="button" role="tab" class="tab" aria-selected="false">Slider</button>
+          </div>
+          <label class="switch">
+            <input id="toggle-boxes" type="checkbox" checked>
+            Mostrar detecções
+          </label>
         </div>
 
-        <!-- Lado a lado -->
-        <div id="view-side" class="compare">
-          <figure class="compare-item">
-            <figcaption>Original</figcaption>
-            <div class="compare-frame">
-              <img id="result-original" alt="Imagem original">
-            </div>
-          </figure>
-          <figure class="compare-item">
-            <figcaption>Melhorada</figcaption>
-            <div class="compare-frame">
-              <img id="result-enhanced" alt="Imagem melhorada pela rede">
-            </div>
-          </figure>
-        </div>
+        <!-- Grade: original + 3 restaurações (preenchida pelo script) -->
+        <div id="view-grid" class="compare-grid"></div>
 
-        <!-- Slider de comparação -->
+        <!-- Slider: original × método escolhido -->
         <div id="view-slider" class="slider-view" hidden>
+          <label class="slider-select">
+            Comparar a original com
+            <select id="slider-method"></select>
+          </label>
           <div id="slider-frame" class="slider-frame">
-            <img id="slider-enhanced" alt="Imagem melhorada pela rede">
+            <img id="slider-other" alt="">
             <img id="slider-original" class="slider-top" alt="Imagem original">
             <div id="slider-line" class="slider-line" aria-hidden="true"></div>
             <span class="slider-tag slider-tag-left">Original</span>
-            <span class="slider-tag slider-tag-right">Melhorada</span>
+            <span id="slider-tag-right" class="slider-tag slider-tag-right"></span>
           </div>
           <input id="slider-range" class="slider-range" type="range" min="0" max="100" value="50"
-                 aria-label="Posição da divisão entre a imagem original e a melhorada">
+                 aria-label="Posição da divisão entre a imagem original e a restaurada">
         </div>
 
         <!-- Métricas -->
@@ -117,24 +115,22 @@
             <thead>
               <tr><th scope="col">Imagem</th><th scope="col">PSNR (dB)</th><th scope="col">SSIM</th></tr>
             </thead>
-            <tbody>
-              <tr><th scope="row">Original</th><td id="m-orig-psnr"></td><td id="m-orig-ssim"></td></tr>
-              <tr><th scope="row">Melhorada</th><td id="m-enh-psnr"></td><td id="m-enh-ssim"></td></tr>
-            </tbody>
+            <tbody id="metrics-body"></tbody>
           </table>
-          <p class="metrics-help">Quanto maiores o PSNR e o SSIM (máximo 1), mais próxima a imagem está da referência.</p>
+          <p class="metrics-help">Quanto maiores o PSNR e o SSIM (máximo 1), mais próxima a imagem está da referência. O melhor valor de cada coluna fica destacado.</p>
           <p id="metrics-note" class="metrics-help" hidden>As imagens foram redimensionadas para o tamanho da referência antes da comparação.</p>
         </div>
+
+        <p class="result-disclaimer">
+          Demonstração acadêmica, não é diagnóstico. A difusão foi treinada com ruído sintético e pode
+          criar detalhes que não estavam na imagem; os filtros podem apagar detalhes junto com o ruído.
+          Mudanças nas caixas ou classes entre as versões são uma análise exploratória.
+        </p>
+
         <div class="result-footer">
           <span id="result-meta" class="result-meta"></span>
           <div class="result-actions">
             <button id="btn-new" type="button" class="btn btn-secondary btn-inline">Nova imagem</button>
-            <button id="btn-download" type="button" class="btn btn-primary btn-inline">
-              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              Baixar imagem melhorada
-            </button>
           </div>
         </div>
       </div>

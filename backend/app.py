@@ -1,14 +1,16 @@
-"""Servidor web: serve o site e expõe a API de melhoria de imagens.
+"""Servidor web: serve o site e expõe a API de restauração e detecção.
 
 Executar (na raiz do projeto):
     uvicorn backend.app:app --reload
 """
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
@@ -24,11 +26,16 @@ logger = logging.getLogger("uvicorn.error")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    model.load_model()
+    try:
+        model.load_model()
+        logger.info("Modelos carregados (%s).", model.device())
+    except Exception:
+        # O site continua no ar e o indicador de status mostra o problema.
+        logger.exception("Falha ao carregar os modelos de backend/weights/")
     yield
 
 
-app = FastAPI(title="Melhoria de Imagens de Ressonância", lifespan=lifespan)
+app = FastAPI(title="Restauração e Detecção em Ressonância", lifespan=lifespan)
 
 
 async def read_upload(file: UploadFile, label: str | None = None) -> Image.Image:
@@ -51,50 +58,70 @@ async def read_upload(file: UploadFile, label: str | None = None) -> Image.Image
         raise HTTPException(status_code=400, detail=f"{prefix}{exc}") from None
 
 
-def png_response(image: Image.Image) -> Response:
-    return Response(content=imaging.to_png_bytes(image), media_type="image/png")
-
-
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model_loaded": model.is_loaded()}
+    return {"status": "ok", "model_loaded": model.is_loaded(), "device": model.device()}
 
 
 @app.post("/api/preview")
 async def preview(file: UploadFile = File(...)):
     """Converte a imagem para PNG, para exibir formatos que o navegador
     não abre sozinho (DICOM, TIFF)."""
-    return png_response(await read_upload(file))
-
-
-@app.post("/api/enhance")
-async def enhance(file: UploadFile = File(...)):
     image = await read_upload(file)
+    return Response(content=imaging.to_png_bytes(image), media_type="image/png")
+
+
+@app.post("/api/compare")
+async def compare(file: UploadFile = File(...), reference: UploadFile | None = File(None)):
+    """Restaura a imagem com NLM, BM3D e difusão e roda a detecção em cada versão.
+
+    Se uma imagem de referência for enviada, devolve também PSNR e SSIM de
+    cada versão em relação a ela.
+    """
+    if not model.is_loaded():
+        raise HTTPException(status_code=503, detail="Modelo não carregado no servidor.")
+
+    image = await read_upload(file)
+    # Valida a referência antes do processamento, que é a parte demorada.
+    ref = await read_upload(reference, "Imagem de referência") if reference else None
+
+    started = time.perf_counter()
     try:
-        result = model.enhance(image)
+        result = await run_in_threadpool(model.compare, image)
     except Exception:
         logger.exception("Falha ao processar %s", file.filename)
         raise HTTPException(
             status_code=500,
             detail="Erro interno ao processar a imagem. Tente novamente.",
         ) from None
-    return png_response(result)
 
+    metrics = None
+    if ref is not None:
+        try:
+            metrics = imaging.compute_metrics(
+                {m["key"]: m["image"] for m in result["methods"]}, ref
+            )
+        except imaging.ImageReadError as exc:
+            metrics = {"error": str(exc)}
 
-@app.post("/api/metrics")
-async def metrics(
-    original: UploadFile = File(...),
-    enhanced: UploadFile = File(...),
-    reference: UploadFile = File(...),
-):
-    """PSNR e SSIM da original e da melhorada em relação a uma referência."""
-    orig = await read_upload(original, "Imagem original")
-    enh = await read_upload(enhanced, "Imagem melhorada")
-    ref = await read_upload(reference, "Imagem de referência")
-    try:
-        return imaging.compute_metrics(orig, enh, ref)
-    except imaging.ImageReadError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+    width, height = result["image"].size
+    return {
+        "width": width,
+        "height": height,
+        "resized_from": result["resized_from"],
+        "seconds": round(time.perf_counter() - started, 2),
+        "methods": [
+            {
+                "key": m["key"],
+                "label": m["label"],
+                "seconds": m["seconds"],
+                "image": imaging.to_data_url(m["image"]),
+                "detections": m["detections"],
+            }
+            for m in result["methods"]
+        ],
+        "metrics": metrics,
+    }
 
 
 # Site estático. Montado por último para não sobrepor as rotas /api.

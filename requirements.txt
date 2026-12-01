@@ -7,6 +7,12 @@ python-multipart>=0.0.9   # necessário para receber upload de arquivos
 pillow>=11.0
 numpy>=2.0
 pydicom>=3.0              # leitura de arquivos DICOM (.dcm)
-scikit-image>=0.24        # métricas PSNR e SSIM
+scikit-image>=0.24        # métricas PSNR/SSIM e filtro NLM
 
-# Dependências da rede (framework, etc.) serão adicionadas na etapa de integração
+# Rede neural (versões do treino em backend/weights/versoes.json)
+# Só CPU: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# Com GPU NVIDIA: veja o comando para a sua versão do CUDA em https://pytorch.org
+torch>=2.6
+torchvision>=0.21
+ultralytics>=8.3          # detector YOLO
+bm3d>=4.0                 # filtro BM3D (licença para uso não comercial)

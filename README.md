@@ -1,8 +1,11 @@
 # Realce de Imagens de Ressonância Magnética
 
-Aplicação web para melhorar imagens de ressonância magnética com uma rede neural.
-O usuário envia uma imagem pelo navegador, o servidor a processa com a rede e o site
-mostra a **original e a melhorada lado a lado**, com opção de **download** do resultado.
+Aplicação web que compara métodos de restauração de imagens de ressonância magnética
+e o efeito de cada um na detecção de tumores. O usuário envia um corte 2D pelo navegador e
+o servidor gera três versões restauradas: **NLM** e **BM3D** (filtros clássicos) e
+**difusão** (rede treinada). Na original e em cada versão, o mesmo **YOLO** localiza o tumor
+e uma **EfficientNet** classifica cada região (glioma, meningioma, hipófise ou sem tumor).
+O site mostra as quatro imagens com as caixas desenhadas, para comparar os resultados.
 
 > Projeto acadêmico de Visão Computacional. Os resultados não substituem a avaliação
 > de um profissional de saúde.
@@ -20,8 +23,63 @@ mostra a **original e a melhorada lado a lado**, com opção de **download** do 
 - Validação de formato (PNG, JPEG, BMP, TIFF, DICOM) e tamanho (até 20 MB)
 - Suporte a DICOM (`.dcm`), com a janela de visualização do exame e a fatia central em exames com várias fatias
 - Prévia da imagem com nome, tamanho e dimensões
-- Processamento pela rede e comparação lado a lado ou com slider
-- Métricas PSNR e SSIM quando uma imagem de referência é enviada
-- Download da imagem melhorada em PNG (`<nome>_melhorada.png`)
+- Restauração com NLM, BM3D e difusão, exibidas em grade com a original
+- Detecção e classificação em cada versão, com caixas que podem ser ocultadas
+- Slider para comparar a original com qualquer uma das restaurações
+- Métricas PSNR e SSIM de cada versão quando uma imagem de referência é enviada
+- Download de cada versão em PNG (`<nome>_<método>.png`)
 - Layout responsivo (celular e desktop), tema claro/escuro automático
-- Indicador de status do servidor
+- Indicador de status do servidor (e se ele está usando CPU ou GPU)
+
+## Como executar
+
+Requer Python 3.10 ou mais novo.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows (no Linux/macOS: source .venv/bin/activate)
+
+# PyTorch só para CPU (para GPU NVIDIA, use o comando de https://pytorch.org)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+
+uvicorn backend.app:app --reload
+```
+
+Depois abra <http://127.0.0.1:8000> no navegador.
+
+## Estrutura
+
+```
+backend/
+  app.py            API (FastAPI) e servidor do site
+  model.py          integração com o pipeline: carrega os pesos e processa as imagens
+  mri_pipeline.py   arquitetura da difusão, filtros e detector (gerado pelo notebook)
+  imaging.py        leitura de PNG/JPEG/BMP/TIFF/DICOM e métricas PSNR/SSIM
+  weights/          pesos treinados (diffusion.pt, best.pt, best_cnn_tumor.pth)
+frontend/           site (HTML, CSS e JavaScript, sem build)
+notebooks/          notebook de treino (Kaggle, dataset augustootruman/tumordatasett)
+```
+
+## Modelos
+
+| Etapa | Modelo | Arquivo |
+|---|---|---|
+| Restauração | Difusão condicional (U-Net pequena, DDIM com 16 passos, 128 × 128) | `diffusion.pt` |
+| Restauração | NLM (scikit-image) e BM3D | — |
+| Localização | YOLOv8n | `best.pt` |
+| Classificação | EfficientNet-B0 sobre a região detectada | `best_cnn_tumor.pth` |
+
+Todas as versões mantêm as dimensões da imagem enviada. Imagens com lado maior que
+1024 px são reduzidas antes do processamento para que o NLM e o BM3D não fiquem lentos demais na CPU.
+
+## Limitações
+
+- A difusão foi treinada com ruído Gaussiano sintético. Ela pode produzir detalhes plausíveis
+  que não estavam na entrada, e o resultado depende de quanto essa degradação se parece com
+  a das imagens reais.
+- NLM e BM3D trabalham sobre a imagem exportada (PNG/JPG) e não corrigem o ruído Rician
+  típico da RM. O BM3D supõe ruído Gaussiano.
+- Escores do detector e aparência visual, sozinhos, não provam preservação anatômica nem
+  melhora diagnóstica.
+- A implementação Python do BM3D tem licença para uso **não comercial**.

@@ -4,7 +4,19 @@ const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/bmp", "image/tiff", "ap
 // Formatos que o navegador exibe sozinho; os demais (TIFF, DICOM) são
 // convertidos pelo servidor para a prévia.
 const NATIVE_EXT = ["png", "jpg", "jpeg", "bmp"];
-const REQUEST_TIMEOUT_MS = 120_000;
+// Três restaurações + quatro detecções podem levar um tempo na CPU.
+const REQUEST_TIMEOUT_MS = 300_000;
+
+// Nomes exibidos e cores das caixas para cada classe da EfficientNet.
+const CLASSES = {
+  Glioma: { label: "Glioma", color: "#ff6b6b" },
+  Meningioma: { label: "Meningioma", color: "#ffd43b" },
+  Pituitary: { label: "Hipófise", color: "#4dabf7" },
+  No_Tumor: { label: "Sem tumor", color: "#69db7c" },
+};
+const FALLBACK_CLASS = { color: "#e599f7" };
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,37 +36,33 @@ const els = {
   refName: $("ref-name"),
   btnRefRemove: $("btn-ref-remove"),
   btnChange: $("btn-change"),
-  btnEnhance: $("btn-enhance"),
+  btnProcess: $("btn-process"),
   btnNew: $("btn-new"),
-  btnDownload: $("btn-download"),
   result: $("result"),
-  tabSide: $("tab-side"),
+  tabGrid: $("tab-grid"),
   tabSlider: $("tab-slider"),
-  viewSide: $("view-side"),
+  toggleBoxes: $("toggle-boxes"),
+  viewGrid: $("view-grid"),
   viewSlider: $("view-slider"),
-  resultOriginal: $("result-original"),
-  resultEnhanced: $("result-enhanced"),
+  sliderMethod: $("slider-method"),
   sliderFrame: $("slider-frame"),
   sliderOriginal: $("slider-original"),
-  sliderEnhanced: $("slider-enhanced"),
+  sliderOther: $("slider-other"),
+  sliderTagRight: $("slider-tag-right"),
   sliderRange: $("slider-range"),
   resultMeta: $("result-meta"),
   metrics: $("metrics"),
   metricsStatus: $("metrics-status"),
   metricsTable: $("metrics-table"),
+  metricsBody: $("metrics-body"),
   metricsNote: $("metrics-note"),
-  mOrigPsnr: $("m-orig-psnr"),
-  mOrigSsim: $("m-orig-ssim"),
-  mEnhPsnr: $("m-enh-psnr"),
-  mEnhSsim: $("m-enh-ssim"),
   error: $("error"),
 };
 
 let selectedFile = null;
 let referenceFile = null;
-let displayUrl = null; // imagem original em formato exibível (prévia e resultado)
-let enhancedBlob = null;
-let enhancedUrl = null;
+let displayUrl = null; // imagem original em formato exibível (prévia)
+let lastResult = null; // resposta de /api/compare
 let previewToken = 0; // invalida prévias antigas se o usuário trocar de arquivo
 let triedServerPreview = false;
 
@@ -70,9 +78,22 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+const pct = (v) => `${Math.round(v * 100)}%`;
+
+function classInfo(name) {
+  return CLASSES[name] || { label: name || "—", ...FALLBACK_CLASS };
+}
+
 function setUrl(current, next) {
   if (current) URL.revokeObjectURL(current);
   return next;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
 async function readErrorMessage(res) {
@@ -112,7 +133,8 @@ async function checkApi() {
     const res = await fetch("/api/health");
     const data = await res.json();
     if (res.ok && data.model_loaded) {
-      setStatus("ok", "Servidor online");
+      const where = data.device && data.device.startsWith("cuda") ? "GPU" : "CPU";
+      setStatus("ok", `Servidor online · ${where}`);
     } else {
       setStatus("error", "Modelo não carregado");
     }
@@ -249,30 +271,28 @@ function reset() {
 }
 
 function clearResult() {
-  enhancedUrl = setUrl(enhancedUrl, null);
-  enhancedBlob = null;
-  for (const img of [els.resultOriginal, els.resultEnhanced, els.sliderOriginal, els.sliderEnhanced]) {
-    img.removeAttribute("src");
-  }
+  lastResult = null;
+  els.viewGrid.replaceChildren();
+  els.sliderMethod.replaceChildren();
+  els.metricsBody.replaceChildren();
+  els.sliderOriginal.removeAttribute("src");
+  els.sliderOther.removeAttribute("src");
   els.metrics.hidden = true;
 }
 
-/* ---------- Envio para a rede ---------- */
-async function enhance() {
+/* ---------- Envio para o servidor ---------- */
+async function processImage() {
   if (!selectedFile) return;
   hideError();
   setLoading(true);
 
   const form = new FormData();
   form.append("file", selectedFile);
-  const started = performance.now();
+  if (referenceFile) form.append("reference", referenceFile);
 
   try {
-    const res = await postForm("/api/enhance", form);
-    const blob = await res.blob();
-    const seconds = ((performance.now() - started) / 1000).toFixed(1);
-    showResult(blob, seconds);
-    if (referenceFile) computeMetrics();
+    const res = await postForm("/api/compare", form);
+    showResult(await res.json());
   } catch (err) {
     showError(err.message);
   } finally {
@@ -282,84 +302,201 @@ async function enhance() {
 
 function setLoading(on) {
   els.preview.setAttribute("aria-busy", String(on));
-  els.btnEnhance.disabled = on;
+  els.btnProcess.disabled = on;
   els.btnChange.disabled = on;
   els.btnRef.disabled = on;
-  els.btnEnhance.classList.toggle("loading", on);
-  els.btnEnhance.querySelector(".btn-label").textContent = on ? "Processando…" : "Melhorar imagem";
+  els.btnProcess.classList.toggle("loading", on);
+  els.btnProcess.querySelector(".btn-label").textContent = on
+    ? "Processando… (pode levar alguns segundos)"
+    : "Processar imagem";
 }
 
-function showResult(blob, seconds) {
+/* ---------- Resultado ---------- */
+function showResult(data) {
   clearResult();
-  enhancedBlob = blob;
-  enhancedUrl = URL.createObjectURL(blob);
+  lastResult = data;
 
-  if (displayUrl) {
-    els.resultOriginal.src = displayUrl;
-    els.sliderOriginal.src = displayUrl;
+  for (const method of data.methods) {
+    els.viewGrid.append(buildCard(method, data.width, data.height));
   }
-  els.resultEnhanced.src = enhancedUrl;
-  els.sliderEnhanced.src = enhancedUrl;
+  setupSlider(data.methods);
+  if (data.metrics) renderMetrics(data.metrics, data.methods);
+  applyBoxesVisibility();
 
-  els.resultMeta.textContent = `${selectedFile.name} · processado em ${seconds} s`;
-  setSliderPos(50);
-  selectView("side");
+  let meta = `${selectedFile.name} · ${data.width} × ${data.height} px · processado em ${data.seconds.toFixed(1)} s`;
+  if (data.resized_from) {
+    meta += ` · reduzida de ${data.resized_from[0]} × ${data.resized_from[1]} px`;
+  }
+  els.resultMeta.textContent = meta;
+  selectView("grid");
 
   els.preview.hidden = true;
   els.result.hidden = false;
 }
 
-/* ---------- Métricas ---------- */
-async function computeMetrics() {
-  els.metrics.hidden = false;
-  els.metricsTable.hidden = true;
-  els.metricsNote.hidden = true;
-  els.metricsStatus.textContent = "Calculando métricas…";
+function buildCard(method, width, height) {
+  const card = el("figure", "method-card");
 
-  const form = new FormData();
-  form.append("original", selectedFile);
-  form.append("enhanced", enhancedBlob, "melhorada.png");
-  form.append("reference", referenceFile);
+  const caption = el("figcaption", "method-head");
+  caption.append(el("span", "method-name", method.label));
+  caption.append(el("span", "method-time", `${method.seconds.toFixed(1)} s`));
+  card.append(caption);
 
-  try {
-    const res = await postForm("/api/metrics", form);
-    const data = await res.json();
-    renderMetrics(data);
-  } catch (err) {
-    els.metricsStatus.textContent = `Não foi possível calcular as métricas: ${err.message}`;
-  }
+  const frame = el("div", "compare-frame");
+  const img = el("img");
+  img.src = method.image;
+  img.alt = describeImage(method);
+  frame.append(img, buildOverlay(method.detections, width, height));
+  card.append(frame);
+
+  card.append(buildDetectionList(method.detections));
+
+  const download = el("button", "btn btn-secondary btn-small method-download", "Baixar PNG");
+  download.type = "button";
+  download.addEventListener("click", () => downloadImage(method));
+  card.append(download);
+
+  return card;
 }
 
-function renderMetrics({ original, enhanced, resized }) {
-  const fmtPsnr = (v) => (v === null ? "∞ (idêntica)" : v.toFixed(2));
+function describeImage(method) {
+  const n = method.detections.length;
+  const found = n === 0 ? "nenhuma detecção" : `${n} detecç${n === 1 ? "ão" : "ões"}`;
+  return `Imagem ${method.label}, ${found}`;
+}
+
+// Caixas desenhadas em SVG com as mesmas coordenadas da imagem; o viewBox faz
+// a escala acompanhar o tamanho exibido (mesmo encaixe do object-fit: contain).
+function buildOverlay(detections, width, height) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "boxes");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  svg.setAttribute("aria-hidden", "true");
+
+  const stroke = Math.max(2, Math.max(width, height) / 220);
+  const fontSize = Math.max(12, Math.max(width, height) / 28);
+
+  for (const d of detections) {
+    const [x1, y1, x2, y2] = d.box;
+    const { color, label } = classInfo(d.class_name ?? d.yolo_class);
+    const score = d.cnn_score ?? d.yolo_score;
+
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", x1);
+    rect.setAttribute("y", y1);
+    rect.setAttribute("width", x2 - x1);
+    rect.setAttribute("height", y2 - y1);
+    rect.setAttribute("fill", "none");
+    rect.setAttribute("stroke", color);
+    rect.setAttribute("stroke-width", stroke);
+
+    // Rótulo acima da caixa ou, se não couber, dentro dela.
+    const text = document.createElementNS(SVG_NS, "text");
+    const above = y1 - fontSize * 0.3 > fontSize;
+    text.setAttribute("x", x1 + stroke);
+    text.setAttribute("y", above ? y1 - fontSize * 0.3 : y1 + fontSize + stroke);
+    text.setAttribute("font-size", fontSize);
+    text.setAttribute("fill", color);
+    text.setAttribute("stroke", "#000");
+    text.setAttribute("stroke-width", fontSize / 6);
+    text.setAttribute("paint-order", "stroke");
+    text.setAttribute("class", "box-label");
+    text.textContent = `${label} ${pct(score)}`;
+
+    svg.append(rect, text);
+  }
+  return svg;
+}
+
+function buildDetectionList(detections) {
+  if (detections.length === 0) {
+    return el("p", "detections-empty", "Nenhuma detecção acima do limiar.");
+  }
+  const list = el("ul", "detections");
+  for (const d of detections) {
+    const cls = classInfo(d.class_name);
+    const item = el("li");
+    const dot = el("span", "dot");
+    dot.style.background = cls.color;
+    item.append(dot);
+    item.append(el("strong", null, cls.label));
+    if (d.cnn_score !== null) item.append(` ${pct(d.cnn_score)}`);
+    const yolo = classInfo(d.yolo_class);
+    item.append(el("span", "detections-yolo", `YOLO: ${yolo.label} ${pct(d.yolo_score)}`));
+    list.append(item);
+  }
+  return list;
+}
+
+function applyBoxesVisibility() {
+  els.result.classList.toggle("hide-boxes", !els.toggleBoxes.checked);
+}
+
+/* ---------- Métricas ---------- */
+function renderMetrics(metrics, methods) {
+  els.metrics.hidden = false;
+  els.metricsNote.hidden = true;
+
+  if (metrics.error) {
+    els.metricsTable.hidden = true;
+    els.metricsStatus.textContent = `Não foi possível calcular as métricas: ${metrics.error}`;
+    return;
+  }
+
   const psnrVal = (v) => (v === null ? Infinity : v);
+  const values = methods.map((m) => metrics.values[m.key]);
+  const bestPsnr = Math.max(...values.map((v) => psnrVal(v.psnr)));
+  const bestSsim = Math.max(...values.map((v) => v.ssim));
 
-  els.mOrigPsnr.textContent = fmtPsnr(original.psnr);
-  els.mEnhPsnr.textContent = fmtPsnr(enhanced.psnr);
-  els.mOrigSsim.textContent = original.ssim.toFixed(4);
-  els.mEnhSsim.textContent = enhanced.ssim.toFixed(4);
-
-  // Destaca o melhor valor de cada métrica.
-  markBest(els.mOrigPsnr, els.mEnhPsnr, psnrVal(original.psnr), psnrVal(enhanced.psnr));
-  markBest(els.mOrigSsim, els.mEnhSsim, original.ssim, enhanced.ssim);
+  methods.forEach((m, i) => {
+    const v = values[i];
+    const row = el("tr");
+    const head = el("th", null, m.label);
+    head.scope = "row";
+    const psnr = el("td", null, v.psnr === null ? "∞ (idêntica)" : v.psnr.toFixed(2));
+    const ssim = el("td", null, v.ssim.toFixed(4));
+    psnr.classList.toggle("best", psnrVal(v.psnr) === bestPsnr);
+    ssim.classList.toggle("best", v.ssim === bestSsim);
+    row.append(head, psnr, ssim);
+    els.metricsBody.append(row);
+  });
 
   els.metricsStatus.textContent = "";
   els.metricsTable.hidden = false;
-  els.metricsNote.hidden = !resized;
+  els.metricsNote.hidden = !metrics.resized;
 }
 
-function markBest(cellA, cellB, a, b) {
-  cellA.classList.toggle("best", a > b);
-  cellB.classList.toggle("best", b > a);
-}
-
-/* ---------- Visualização: lado a lado / slider ---------- */
+/* ---------- Visualização: grade / slider ---------- */
 function selectView(view) {
   const slider = view === "slider";
-  els.tabSide.setAttribute("aria-selected", String(!slider));
+  els.tabGrid.setAttribute("aria-selected", String(!slider));
   els.tabSlider.setAttribute("aria-selected", String(slider));
-  els.viewSide.hidden = slider;
+  els.viewGrid.hidden = slider;
   els.viewSlider.hidden = !slider;
+}
+
+function setupSlider(methods) {
+  const original = methods.find((m) => m.key === "original");
+  els.sliderOriginal.src = original.image;
+
+  for (const m of methods) {
+    if (m.key === "original") continue;
+    const option = el("option", null, m.label);
+    option.value = m.key;
+    els.sliderMethod.append(option);
+  }
+  els.sliderMethod.value = "diffusion";
+  updateSliderMethod();
+  setSliderPos(50);
+}
+
+function updateSliderMethod() {
+  const method = lastResult?.methods.find((m) => m.key === els.sliderMethod.value);
+  if (!method) return;
+  els.sliderOther.src = method.image;
+  els.sliderOther.alt = `Imagem ${method.label}`;
+  els.sliderTagRight.textContent = method.label;
 }
 
 function setSliderPos(percent) {
@@ -373,8 +510,10 @@ function sliderFromPointer(e) {
   setSliderPos(((e.clientX - rect.left) / rect.width) * 100);
 }
 
-els.tabSide.addEventListener("click", () => selectView("side"));
+els.tabGrid.addEventListener("click", () => selectView("grid"));
 els.tabSlider.addEventListener("click", () => selectView("slider"));
+els.toggleBoxes.addEventListener("change", applyBoxesVisibility);
+els.sliderMethod.addEventListener("change", updateSliderMethod);
 els.sliderRange.addEventListener("input", () => setSliderPos(Number(els.sliderRange.value)));
 
 els.sliderFrame.addEventListener("pointerdown", (e) => {
@@ -386,12 +525,12 @@ els.sliderFrame.addEventListener("pointermove", (e) => {
 });
 
 /* ---------- Download ---------- */
-function download() {
-  if (!enhancedUrl || !selectedFile) return;
+function downloadImage(method) {
+  if (!selectedFile) return;
   const baseName = selectedFile.name.replace(/\.[^.]+$/, "");
   const link = document.createElement("a");
-  link.href = enhancedUrl;
-  link.download = `${baseName}_melhorada.png`;
+  link.href = method.image;
+  link.download = `${baseName}_${method.key}.png`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -427,9 +566,8 @@ els.btnRef.addEventListener("click", () => els.refInput.click());
 els.refInput.addEventListener("change", () => handleReference(els.refInput.files[0]));
 els.btnRefRemove.addEventListener("click", clearReference);
 
-els.btnEnhance.addEventListener("click", enhance);
+els.btnProcess.addEventListener("click", processImage);
 els.btnNew.addEventListener("click", reset);
-els.btnDownload.addEventListener("click", download);
 
 ["dragenter", "dragover"].forEach((evt) =>
   els.dropzone.addEventListener(evt, (e) => {
