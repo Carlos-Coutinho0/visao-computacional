@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Realce de Ressonância</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M7 12h2.5l1.5-3.5 2 7 1.5-3.5H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Realce de Ressonância</span>
+    </div>
+    <span id="api-status" class="status" data-state="checking">Verificando servidor…</span>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <h1>Melhore imagens de ressonância magnética</h1>
+      <p>Envie uma imagem do seu computador. A rede processa a imagem e mostra o resultado ao lado da original.</p>
+    </section>
+
+    <section class="card">
+      <!-- Área de upload (estado inicial) -->
+      <label id="dropzone" class="dropzone" for="file-input">
+        <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,image/png,image/jpeg,image/bmp,image/tiff" hidden>
+        <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="dropzone-title">Arraste a imagem aqui</span>
+        <span class="dropzone-sub">ou <span class="link">procure no computador</span></span>
+        <span class="dropzone-hint">PNG, JPEG, BMP ou TIFF · até 20 MB</span>
+      </label>
+
+      <!-- Prévia (após escolher o arquivo) -->
+      <div id="preview" class="preview" hidden>
+        <figure class="preview-figure">
+          <img id="preview-img" alt="Prévia da imagem selecionada">
+          <div id="preview-fallback" class="preview-fallback" hidden>
+            Prévia indisponível para este formato no navegador.<br>O arquivo será enviado normalmente.
+          </div>
+        </figure>
+        <div class="preview-info">
+          <dl>
+            <dt>Arquivo</dt><dd id="info-name">—</dd>
+            <dt>Tamanho</dt><dd id="info-size">—</dd>
+            <dt>Dimensões</dt><dd id="info-dims">—</dd>
+          </dl>
+          <button id="btn-change" type="button" class="btn btn-secondary">Trocar imagem</button>
+        </div>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
