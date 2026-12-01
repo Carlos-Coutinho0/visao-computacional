@@ -1,0 +1,28 @@
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Pesos da rede (arquivos grandes)
+backend/weights/*
+!backend/weights/.gitkeep
+
+# Imagens temporárias / uploads
+uploads/
+outputs/
+tmp/
+
+# Variáveis de ambiente
+.env
+
+# IDE / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

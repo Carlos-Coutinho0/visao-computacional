@@ -1,0 +1,10 @@
+# Servidor web
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9   # necessário para receber upload de arquivos
+
+# Processamento de imagem
+pillow>=11.0
+numpy>=2.0
+
+# Dependências da rede (framework, etc.) serão adicionadas na etapa de integração
