@@ -13,12 +13,22 @@ const els = {
   infoSize: document.getElementById("info-size"),
   infoDims: document.getElementById("info-dims"),
   btnChange: document.getElementById("btn-change"),
+  btnEnhance: document.getElementById("btn-enhance"),
+  btnNew: document.getElementById("btn-new"),
+  result: document.getElementById("result"),
+  resultOriginal: document.getElementById("result-original"),
+  resultOriginalFallback: document.getElementById("result-original-fallback"),
+  resultEnhanced: document.getElementById("result-enhanced"),
+  resultMeta: document.getElementById("result-meta"),
   error: document.getElementById("error"),
 };
 
-// Arquivo escolhido pelo usuário (usado na etapa de envio).
+const REQUEST_TIMEOUT_MS = 120_000;
+
 let selectedFile = null;
 let previewUrl = null;
+let enhancedBlob = null; // imagem processada (usada no download)
+let enhancedUrl = null;
 
 /* ---------- Status do servidor ---------- */
 async function checkApi() {
@@ -100,11 +110,96 @@ function reset() {
   selectedFile = null;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
+  clearResult();
   els.previewImg.removeAttribute("src");
+  els.resultOriginal.removeAttribute("src");
   els.input.value = "";
   els.preview.hidden = true;
+  els.result.hidden = true;
   els.dropzone.hidden = false;
   hideError();
+}
+
+function clearResult() {
+  if (enhancedUrl) URL.revokeObjectURL(enhancedUrl);
+  enhancedUrl = null;
+  enhancedBlob = null;
+  els.resultEnhanced.removeAttribute("src");
+}
+
+/* ---------- Envio para a rede ---------- */
+async function enhance() {
+  if (!selectedFile) return;
+  hideError();
+  setLoading(true);
+
+  const form = new FormData();
+  form.append("file", selectedFile);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const started = performance.now();
+
+  try {
+    const res = await fetch("/api/enhance", {
+      method: "POST",
+      body: form,
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(await readErrorMessage(res));
+    }
+
+    const blob = await res.blob();
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    showResult(blob, seconds);
+  } catch (err) {
+    if (err.name === "AbortError") {
+      showError("O servidor demorou demais para responder. Tente novamente.");
+    } else if (err instanceof TypeError) {
+      showError("Não foi possível conectar ao servidor. Verifique se ele está rodando.");
+    } else {
+      showError(err.message);
+    }
+  } finally {
+    clearTimeout(timer);
+    setLoading(false);
+  }
+}
+
+async function readErrorMessage(res) {
+  try {
+    const data = await res.json();
+    if (data && typeof data.detail === "string") return data.detail;
+  } catch {
+    /* resposta sem JSON */
+  }
+  return `Erro ao processar a imagem (código ${res.status}).`;
+}
+
+function setLoading(on) {
+  els.btnEnhance.disabled = on;
+  els.btnChange.disabled = on;
+  els.btnEnhance.classList.toggle("loading", on);
+  els.btnEnhance.querySelector(".btn-label").textContent = on ? "Processando…" : "Melhorar imagem";
+}
+
+function showResult(blob, seconds) {
+  clearResult();
+  enhancedBlob = blob;
+  enhancedUrl = URL.createObjectURL(blob);
+
+  const previewFailed = els.previewImg.hidden;
+  els.resultOriginal.hidden = previewFailed;
+  els.resultOriginalFallback.hidden = !previewFailed;
+  if (!previewFailed) els.resultOriginal.src = previewUrl;
+  els.resultEnhanced.src = enhancedUrl;
+
+  els.resultMeta.textContent = `${selectedFile.name} · processado em ${seconds} s`;
+
+  els.preview.hidden = true;
+  els.result.hidden = false;
 }
 
 /* ---------- Erros ---------- */
@@ -124,6 +219,10 @@ els.btnChange.addEventListener("click", () => {
   reset();
   els.input.click();
 });
+
+els.btnEnhance.addEventListener("click", enhance);
+
+els.btnNew.addEventListener("click", reset);
 
 ["dragenter", "dragover"].forEach((evt) =>
   els.dropzone.addEventListener(evt, (e) => {

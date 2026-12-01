@@ -50,7 +50,38 @@
             <dt>Tamanho</dt><dd id="info-size">—</dd>
             <dt>Dimensões</dt><dd id="info-dims">—</dd>
           </dl>
-          <button id="btn-change" type="button" class="btn btn-secondary">Trocar imagem</button>
+          <div class="actions">
+            <button id="btn-enhance" type="button" class="btn btn-primary">
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="btn-label">Melhorar imagem</span>
+            </button>
+            <button id="btn-change" type="button" class="btn btn-secondary">Trocar imagem</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Resultado lado a lado -->
+      <div id="result" class="result" hidden>
+        <div class="compare">
+          <figure class="compare-item">
+            <figcaption>Original</figcaption>
+            <div class="compare-frame">
+              <img id="result-original" alt="Imagem original">
+              <div id="result-original-fallback" class="preview-fallback" hidden>
+                Prévia indisponível para este formato no navegador.
+              </div>
+            </div>
+          </figure>
+          <figure class="compare-item">
+            <figcaption>Melhorada</figcaption>
+            <div class="compare-frame">
+              <img id="result-enhanced" alt="Imagem melhorada pela rede">
+            </div>
+          </figure>
+        </div>
+        <div class="result-footer">
+          <span id="result-meta" class="result-meta"></span>
+          <button id="btn-new" type="button" class="btn btn-secondary btn-inline">Nova imagem</button>
         </div>
       </div>
 
