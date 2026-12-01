@@ -6,5 +6,7 @@ python-multipart>=0.0.9   # necessário para receber upload de arquivos
 # Processamento de imagem
 pillow>=11.0
 numpy>=2.0
+pydicom>=3.0              # leitura de arquivos DICOM (.dcm)
+scikit-image>=0.24        # métricas PSNR e SSIM
 
 # Dependências da rede (framework, etc.) serão adicionadas na etapa de integração

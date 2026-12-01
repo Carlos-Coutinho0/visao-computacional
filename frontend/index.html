@@ -30,22 +30,20 @@
       <!-- Área de upload (estado inicial) -->
       <label id="dropzone" class="dropzone" for="file-input" tabindex="0" role="button"
              aria-label="Selecionar imagem: arraste o arquivo aqui ou pressione Enter para procurar no computador">
-        <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,image/png,image/jpeg,image/bmp,image/tiff" hidden>
+        <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.dcm,.dicom,image/png,image/jpeg,image/bmp,image/tiff,application/dicom" hidden>
         <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="dropzone-title">Arraste a imagem aqui</span>
         <span class="dropzone-sub">ou <span class="link">procure no computador</span></span>
-        <span class="dropzone-hint">PNG, JPEG, BMP ou TIFF · até 20 MB</span>
+        <span class="dropzone-hint">PNG, JPEG, BMP, TIFF ou DICOM · até 20 MB</span>
       </label>
 
       <!-- Prévia (após escolher o arquivo) -->
       <div id="preview" class="preview" hidden>
         <figure class="preview-figure">
           <img id="preview-img" alt="Prévia da imagem selecionada">
-          <div id="preview-fallback" class="preview-fallback" hidden>
-            Prévia indisponível para este formato no navegador.<br>O arquivo será enviado normalmente.
-          </div>
+          <div id="preview-fallback" class="preview-fallback" hidden></div>
         </figure>
         <div class="preview-info">
           <dl>
@@ -53,6 +51,18 @@
             <dt>Tamanho</dt><dd id="info-size">—</dd>
             <dt>Dimensões</dt><dd id="info-dims">—</dd>
           </dl>
+
+          <div class="reference">
+            <span class="reference-title">Imagem de referência <span class="optional">(opcional)</span></span>
+            <p class="reference-help">Versão de alta qualidade da mesma imagem, usada para calcular PSNR e SSIM.</p>
+            <input id="ref-input" type="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.dcm,.dicom,image/png,image/jpeg,image/bmp,image/tiff,application/dicom" hidden>
+            <button id="btn-ref" type="button" class="btn btn-secondary btn-small">Escolher referência</button>
+            <div id="ref-selected" class="ref-selected" hidden>
+              <span id="ref-name" class="ref-name"></span>
+              <button id="btn-ref-remove" type="button" class="btn-link" aria-label="Remover imagem de referência">Remover</button>
+            </div>
+          </div>
+
           <div class="actions">
             <button id="btn-enhance" type="button" class="btn btn-primary">
               <span class="spinner" aria-hidden="true"></span>
@@ -63,16 +73,19 @@
         </div>
       </div>
 
-      <!-- Resultado lado a lado -->
+      <!-- Resultado -->
       <div id="result" class="result" hidden aria-live="polite">
-        <div class="compare">
+        <div class="view-toggle" role="tablist" aria-label="Modo de comparação">
+          <button id="tab-side" type="button" role="tab" class="tab" aria-selected="true">Lado a lado</button>
+          <button id="tab-slider" type="button" role="tab" class="tab" aria-selected="false">Slider</button>
+        </div>
+
+        <!-- Lado a lado -->
+        <div id="view-side" class="compare">
           <figure class="compare-item">
             <figcaption>Original</figcaption>
             <div class="compare-frame">
               <img id="result-original" alt="Imagem original">
-              <div id="result-original-fallback" class="preview-fallback" hidden>
-                Prévia indisponível para este formato no navegador.
-              </div>
             </div>
           </figure>
           <figure class="compare-item">
@@ -81,6 +94,36 @@
               <img id="result-enhanced" alt="Imagem melhorada pela rede">
             </div>
           </figure>
+        </div>
+
+        <!-- Slider de comparação -->
+        <div id="view-slider" class="slider-view" hidden>
+          <div id="slider-frame" class="slider-frame">
+            <img id="slider-enhanced" alt="Imagem melhorada pela rede">
+            <img id="slider-original" class="slider-top" alt="Imagem original">
+            <div id="slider-line" class="slider-line" aria-hidden="true"></div>
+            <span class="slider-tag slider-tag-left">Original</span>
+            <span class="slider-tag slider-tag-right">Melhorada</span>
+          </div>
+          <input id="slider-range" class="slider-range" type="range" min="0" max="100" value="50"
+                 aria-label="Posição da divisão entre a imagem original e a melhorada">
+        </div>
+
+        <!-- Métricas -->
+        <div id="metrics" class="metrics" hidden>
+          <h2 class="metrics-title">Métricas em relação à referência</h2>
+          <p id="metrics-status" class="metrics-status"></p>
+          <table id="metrics-table" class="metrics-table" hidden>
+            <thead>
+              <tr><th scope="col">Imagem</th><th scope="col">PSNR (dB)</th><th scope="col">SSIM</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Original</th><td id="m-orig-psnr"></td><td id="m-orig-ssim"></td></tr>
+              <tr><th scope="row">Melhorada</th><td id="m-enh-psnr"></td><td id="m-enh-ssim"></td></tr>
+            </tbody>
+          </table>
+          <p class="metrics-help">Quanto maiores o PSNR e o SSIM (máximo 1), mais próxima a imagem está da referência.</p>
+          <p id="metrics-note" class="metrics-help" hidden>As imagens foram redimensionadas para o tamanho da referência antes da comparação.</p>
         </div>
         <div class="result-footer">
           <span id="result-meta" class="result-meta"></span>

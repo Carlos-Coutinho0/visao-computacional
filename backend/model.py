@@ -8,6 +8,8 @@ assinatura: recebe uma imagem PIL e devolve uma imagem PIL.
 
 from PIL import Image, ImageFilter, ImageOps
 
+from backend.imaging import to_display
+
 _model = None
 
 
@@ -28,6 +30,6 @@ def enhance(image: Image.Image) -> Image.Image:
         raise RuntimeError("Modelo não carregado.")
 
     # --- PROVISÓRIO: substituir pela inferência da rede na etapa 8 ---
-    gray = ImageOps.grayscale(image)
+    gray = ImageOps.grayscale(to_display(image))
     contrasted = ImageOps.autocontrast(gray, cutoff=1)
     return contrasted.filter(ImageFilter.UnsharpMask(radius=2, percent=150, threshold=3))

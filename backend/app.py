@@ -4,7 +4,6 @@ Executar (na raiz do projeto):
     uvicorn backend.app:app --reload
 """
 
-import io
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,16 +11,13 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
-from backend import model
+from backend import imaging, model
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
-# Formatos aceitos, conforme detectados pelo Pillow a partir do conteúdo do
-# arquivo (mais confiável que o content-type enviado pelo navegador).
-ALLOWED_FORMATS = {"PNG", "JPEG", "BMP", "TIFF"}
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -35,34 +31,45 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Melhoria de Imagens de Ressonância", lifespan=lifespan)
 
 
+async def read_upload(file: UploadFile, label: str | None = None) -> Image.Image:
+    """Lê e valida um arquivo enviado, devolvendo a imagem PIL.
+
+    `label` identifica o arquivo nas mensagens de erro quando a rota recebe
+    mais de um (ex.: "Imagem de referência").
+    """
+    prefix = f"{label}: " if label else ""
+    data = await file.read()
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail=f"{prefix}Arquivo vazio.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"{prefix}Arquivo maior que 20 MB.")
+    try:
+        return imaging.load_image(data, file.filename)
+    except imaging.UnsupportedFormatError as exc:
+        raise HTTPException(status_code=415, detail=f"{prefix}{exc}") from None
+    except imaging.ImageReadError as exc:
+        raise HTTPException(status_code=400, detail=f"{prefix}{exc}") from None
+
+
+def png_response(image: Image.Image) -> Response:
+    return Response(content=imaging.to_png_bytes(image), media_type="image/png")
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "model_loaded": model.is_loaded()}
 
 
+@app.post("/api/preview")
+async def preview(file: UploadFile = File(...)):
+    """Converte a imagem para PNG, para exibir formatos que o navegador
+    não abre sozinho (DICOM, TIFF)."""
+    return png_response(await read_upload(file))
+
+
 @app.post("/api/enhance")
 async def enhance(file: UploadFile = File(...)):
-    data = await file.read()
-    if len(data) == 0:
-        raise HTTPException(status_code=400, detail="Arquivo vazio.")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Arquivo maior que 20 MB.")
-
-    try:
-        image = Image.open(io.BytesIO(data))
-        image.load()
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise HTTPException(
-            status_code=400,
-            detail="Não foi possível ler a imagem. Verifique se o arquivo não está corrompido.",
-        ) from None
-
-    if image.format not in ALLOWED_FORMATS:
-        raise HTTPException(
-            status_code=415,
-            detail=f"Formato não suportado ({image.format}). Use PNG, JPEG, BMP ou TIFF.",
-        )
-
+    image = await read_upload(file)
     try:
         result = model.enhance(image)
     except Exception:
@@ -71,10 +78,23 @@ async def enhance(file: UploadFile = File(...)):
             status_code=500,
             detail="Erro interno ao processar a imagem. Tente novamente.",
         ) from None
+    return png_response(result)
 
-    buffer = io.BytesIO()
-    result.save(buffer, format="PNG")
-    return Response(content=buffer.getvalue(), media_type="image/png")
+
+@app.post("/api/metrics")
+async def metrics(
+    original: UploadFile = File(...),
+    enhanced: UploadFile = File(...),
+    reference: UploadFile = File(...),
+):
+    """PSNR e SSIM da original e da melhorada em relação a uma referência."""
+    orig = await read_upload(original, "Imagem original")
+    enh = await read_upload(enhanced, "Imagem melhorada")
+    ref = await read_upload(reference, "Imagem de referência")
+    try:
+        return imaging.compute_metrics(orig, enh, ref)
+    except imaging.ImageReadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 # Site estático. Montado por último para não sobrepor as rotas /api.
